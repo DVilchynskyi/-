@@ -1,0 +1,84 @@
+// ====== ПОГОДА (Open-Meteo, без ключа) ======
+    const placeEl = document.getElementById('place');
+    const tempNowEl = document.getElementById('tempNow');
+    const descNowEl = document.getElementById('descNow');
+    const minmaxEl = document.getElementById('minmax');
+    const windEl = document.getElementById('wind');
+    const precipEl = document.getElementById('precip');
+    const forecastEl = document.getElementById('forecast');
+
+    const codeMap = {
+      0:'Ясно ☀️',1:'Переважно ясно 🌤️',2:'Хмарно ⛅',3:'Похмуро ☁️',
+      45:'Туман 🌫️',48:'Паморозь 🌫️',51:'Мряка 🌦️',53:'Мряка 🌦️',55:'Мряка 🌦️',
+      56:'Крижмряка 🌧️',57:'Крижмряка 🌧️',61:'Дощ 🌧️',63:'Дощ 🌧️',65:'Злива ⛈️',
+      66:'Льодяний дощ 🌧️',67:'Льодяний дощ 🌧️',71:'Сніг ❄️',73:'Сніг ❄️',75:'Снігопад ❄️',
+      77:'Граупель ❄️',80:'Зливи 🌧️',81:'Зливи 🌧️',82:'Сильні зливи ⛈️',
+      85:'Снігові зливи ❄️',86:'Снігові зливи ❄️',95:'Гроза ⛈️',96:'Гроза з градом ⛈️',99:'Гроза з градом ⛈️'
+    };
+
+    function degToCardinal(deg){
+      const dirs = ['Пн','Пн-Сх','Сх','Пд-Сх','Пд','Пд-Зх','Зх','Пн-Зх'];
+      return dirs[Math.round(deg/45) % 8];
+    }
+
+    async function loadWeather(lat, lon){
+      const tzParam = encodeURIComponent(tz);
+      const url = https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=${tzParam};
+      const res = await fetch(url);
+      const data = await res.json();
+
+      // Місто через reverse geocoding (простий, без ключа)
+      try{
+        const geoRes = await fetch(https://geocoding-api.open-meteo.com/v1/reverse?latitude=${lat}&longitude=${lon}&language=uk&format=json);
+        const geo = await geoRes.json();
+        if(geo && geo.results && geo.results[0]){
+          const g = geo.results[0];
+          placeEl.textContent = ${g.name}${g.admin1 ? ', ' + g.admin1 : ''};
+        } else {
+          placeEl.textContent = Координати: ${lat.toFixed(2)}, ${lon.toFixed(2)};
+        }
+      }catch(e){
+        placeEl.textContent = Координати: ${lat.toFixed(2)}, ${lon.toFixed(2)};
+      }
+
+      // Сьогодні
+      const cur = data.current;
+      tempNowEl.textContent = ${Math.round(cur.temperature_2m)}°C;
+      descNowEl.textContent = codeMap[cur.weather_code] || 'Погода';
+      windEl.textContent = вітер ${Math.round(cur.wind_speed_10m)} м/с ${degToCardinal(cur.wind_direction_10m || 0)};
+      precipEl.textContent = опади ${cur.precipitation ? cur.precipitation.toFixed(1) : 0} мм;
+      minmaxEl.textContent = ${Math.round(data.daily.temperature_2m_min[0])} / ${Math.round(data.daily.temperature_2m_max[0])} °C;
+
+      // Прогноз 7 днів
+      const daysArr = data.daily.time;
+      const items = daysArr.map((d, i) => {
+        const dt = new Date(d);
+        const dayName = dt.toLocaleDateString('uk-UA',{ weekday:'short'});
+        const icon = codeMap[data.daily.weather_code[i]] || '';
+        const t = ${Math.round(data.daily.temperature_2m_min[i])}° / ${Math.round(data.daily.temperature_2m_max[i])}°;
+        return <div class="item"><div class="d">${i===0?'Сьогодні':dayName}</div><div class="i">${icon}</div><div class="t">${t}</div></div>;
+      }).slice(0,7).join('');
+      forecastEl.innerHTML = items;
+    }
+
+    function geoAndLoad(){
+      if(navigator.geolocation){
+        navigator.geolocation.getCurrentPosition(
+          pos => loadWeather(pos.coords.latitude, pos.coords.longitude),
+          err => { // fallback: Київ
+            placeEl.textContent = 'Київ (за промовчанням)';
+            loadWeather(50.45, 30.52);
+          },
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 60_000 }
+        );
+      } else {
+        placeEl.textContent = 'Київ (без геолокації)';
+        loadWeather(50.45, 30.52);
+      }
+    }
+    geoAndLoad();
+
+    // Перезавантаження погоди раз на 20 хвилин
+    setInterval(geoAndLoad, 20 * 60 * 1000);
+  </script></body>
+</html>
